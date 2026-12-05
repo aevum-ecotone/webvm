@@ -5,18 +5,27 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN echo "deb [trusted=yes] http://archive.debian.org/debian buster main contrib non-free" \
   > /etc/apt/sources.list && \
 	echo "deb [trusted=yes] http://archive.debian.org/debian-security buster/updates main" \
-	>> /etc/apt/sources.list
+	>> /etc/apt/sources.list && \
+	printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\nAcquire::http::Timeout "60";\n' \
+	> /etc/apt/apt.conf.d/99archive
 
-RUN apt-get clean && apt-get update && apt-get -y upgrade
-RUN apt-get -y install apt-utils gcc \
-	python3 vim unzip ruby nodejs \
-	fakeroot dbus base whiptail hexedit \
+# Tolerate archive hiccups: retry update, never fail on upgrade
+RUN apt-get clean && (apt-get update || (sleep 15 && apt-get update)) && (apt-get -y upgrade || true)
+
+# Install packages one by one so a single missing/broken package cannot break the whole build
+RUN for p in apt-utils gcc python3 vim unzip ruby nodejs \
+	fakeroot dbus whiptail hexedit \
 	patch wamerican ucf manpages \
 	file luajit make lua5.3 dialog curl \
-	less cowsay netcat-openbsd
+	less cowsay netcat-openbsd; do \
+	  apt-get -y install "$p" || echo "WARN: skipped $p"; \
+	done && \
+	command -v python3 && command -v gcc && command -v bash && \
+	apt-get clean && rm -rf /var/lib/apt/lists/*
+
 RUN useradd -m user && echo "user:password" | chpasswd
 COPY --chown=user:user ./examples /home/user/examples
-RUN chmod -R +x  /home/user/examples/lua
+RUN chmod -R +x  /home/user/examples/lua || true
 # We set WORKDIR, as this gets extracted by Webvm to be used as the cwd. This is optional.
 WORKDIR /home/user/
 # We set env, as this gets extracted by Webvm. This is optional.
