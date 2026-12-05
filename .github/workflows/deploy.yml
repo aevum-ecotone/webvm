@@ -60,7 +60,10 @@ jobs:
           set -eo pipefail
           npm install 2>&1 | tail -n 60 | tee -a "$LOG"
           WEBVM_MODE=github npm run build 2>&1 | tail -n 80 | tee -a "$LOG"
-          rm -f build/alpine.html
+          # Desktop (Alpine + Xorg + i3) becomes the home page; terminal kept at terminal.html
+          mv build/index.html build/terminal.html
+          cp build/alpine.html build/index.html
+          ls build | tee -a "$LOG"
           cp -r build/* "$DEPLOY_DIR/"
 
       - name: Generate index.list
